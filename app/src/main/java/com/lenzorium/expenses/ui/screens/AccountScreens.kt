@@ -279,6 +279,11 @@ fun AccountsScreen(state: LedgerState, repo: Repository, nav: NavController) {
             }
             items(active, key = { it.id }) { a -> AccountRow(a, state, onClick = { nav.navigate(Routes.account(a.id)) }) }
             item {
+                androidx.compose.material3.Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add account (bank, Easypaisa, JazzCash…)")
+                }
+            }
+            item {
                 OutlinedButton(onClick = { nav.navigate(Routes.transfer()) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Move money between accounts")
                 }
@@ -313,6 +318,19 @@ private fun AccountRow(a: Account, state: LedgerState, onClick: () -> Unit) {
     }
 }
 
+/** One-tap names for common Pakistani accounts; the user can still type any name. */
+val AccountPresets: List<Pair<String, AccountKind>> = listOf(
+    "Cash" to AccountKind.CASH,
+    "Bank" to AccountKind.BANK,
+    "Easypaisa" to AccountKind.WALLET,
+    "JazzCash" to AccountKind.WALLET,
+    "NayaPay" to AccountKind.WALLET,
+    "SadaPay" to AccountKind.WALLET,
+    "UPaisa" to AccountKind.WALLET,
+    "Meezan Bank" to AccountKind.BANK,
+    "HBL" to AccountKind.BANK,
+)
+
 @Composable
 fun AccountEditDialog(state: LedgerState, repo: Repository, existing: Account?, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -331,6 +349,20 @@ fun AccountEditDialog(state: LedgerState, repo: Repository, existing: Account?, 
         title = { Text(if (existing == null) "New account" else "Edit account") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val presets = AccountPresets.filter { (label, _) -> state.accounts.none { it.name.equals(label, ignoreCase = true) } }
+                if (existing == null && presets.isNotEmpty()) {
+                    Text("Quick pick", style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        presets.forEach { (label, k) ->
+                            FilterChip(
+                                selected = name == label,
+                                onClick = { name = label; kind = k },
+                                label = { Text(label) },
+                                leadingIcon = { Icon(accountIcon(k), null, Modifier.size(18.dp)) },
+                            )
+                        }
+                    }
+                }
                 TextInput(name, { name = it }, "Name", placeholder = "e.g. Meezan Bank, JazzCash")
                 Text("Type", style = MaterialTheme.typography.labelLarge)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

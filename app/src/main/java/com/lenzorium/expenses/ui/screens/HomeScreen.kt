@@ -8,6 +8,8 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import com.lenzorium.expenses.ui.components.accountIcon
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Visibility
@@ -97,6 +99,8 @@ fun HomeScreen(state: LedgerState, nav: NavController, repo: com.lenzorium.expen
     val c = state.currency
     val m = LocalMoneyColors.current
     val today = LocalDate.now()
+    var addingAccount by remember { mutableStateOf(false) }
+    if (addingAccount) AccountEditDialog(state, repo, null) { addingAccount = false }
     val dayStart = Dates.startOf(today)
     val dayEnd = Dates.startOf(today.plusDays(1))
     val monthStart = Dates.startOf(today.withDayOfMonth(1))
@@ -242,6 +246,21 @@ fun HomeScreen(state: LedgerState, nav: NavController, repo: com.lenzorium.expen
                                     Text(if (hide) "••••" else Money.format(amount, c), style = MaterialTheme.typography.titleSmall, color = m.onHero, maxLines = 1, softWrap = false)
                                 }
                             }
+                        }
+                        // Add another account (bank, Easypaisa, JazzCash, NayaPay...) straight from Home.
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .clip(MaterialTheme.shapes.medium)
+                                .border(1.dp, m.onHero.copy(alpha = 0.35f), MaterialTheme.shapes.medium)
+                                .clickable { addingAccount = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .heightIn(min = 38.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Add, null, tint = m.onHero, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add account", style = MaterialTheme.typography.labelLarge, color = m.onHero, maxLines = 1)
                         }
                     }
                     if (state.foreignIds.isNotEmpty()) {
