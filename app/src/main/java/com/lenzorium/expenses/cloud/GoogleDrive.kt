@@ -54,6 +54,7 @@ object GoogleDrive {
                 val t = r.accessToken
                 when {
                     r.hasResolution() && pi != null -> cont.resumeWith(Result.failure(NeedsUserApproval(pi)))
+                    t != null && !driveGranted(r) -> cont.resumeWith(Result.failure(IOException(DRIVE_NOT_ALLOWED)))
                     t != null -> cont.resume(t)
                     else -> cont.resumeWith(Result.failure(IOException("Google didn't return access.")))
                 }
@@ -67,8 +68,18 @@ object GoogleDrive {
         } catch (e: Exception) {
             throw IOException(explain(e))
         }
-        return r.accessToken ?: throw IOException(explain(null))
+        val t = r.accessToken ?: throw IOException(explain(null))
+        if (!driveGranted(r)) throw IOException(DRIVE_NOT_ALLOWED)
+        return t
     }
+
+    private const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
+
+    const val DRIVE_NOT_ALLOWED = "Google Drive access wasn't allowed. Tap Back up now again and, on Google's screen, tick the box \"See, create and delete its own configuration data in your Google Drive\". If Google doesn't ask again, use Sign out below and sign in again. This only lets the app use its own hidden backup folder, not your other files."
+
+    /** Google lets people untick single permissions; without drive.appdata every backup call fails with 403. */
+    private fun driveGranted(r: AuthorizationResult): Boolean =
+        r.grantedScopes.isEmpty() || r.grantedScopes.any { it == DRIVE_SCOPE }
 
     private fun friendly(e: Exception): Exception = IOException(explain(e))
 
@@ -105,13 +116,23 @@ object GoogleDrive {
             throw IOException(
                 when (code) {
                     401 -> "Your Google sign-in has expired. Sign in again."
-                    403 -> if (body.contains("storageQuota", true)) "Your Google Drive is full." else if (body.contains("accessNotConfigured") || body.contains("has not been used")) "The Google Drive API isn't turned on in the app's Google Cloud project." else "Google Drive refused access ($code)."
+                    403 -> when {
+                        body.contains("storageQuota", true) -> "Your Google Drive is full."
+                        body.contains("accessNotConfigured") || body.contains("has not been used") || body.contains("SERVICE_DISABLED") ->
+                            "The Google Drive API isn't turned on in the app's Google Cloud project yet. If it was just turned on, wait a few minutes and try again."
+                        body.contains("insufficient", true) || body.contains("SCOPE", false) -> DRIVE_NOT_ALLOWED
+                        else -> "Google Drive refused access (403). " + googleMessage(body)
+                    }.trim()
                     else -> "Google Drive error $code."
                 }
             )
         }
         return this
     }
+
+    /** The human-readable "message" Google puts in its error body, if any. */
+    private fun googleMessage(body: String): String =
+        runCatching { JSONObject(body).getJSONObject("error").optString("message") }.getOrNull().orEmpty().take(300)
 
     private fun json(c: HttpURLConnection): JSONObject = c.inputStream.bufferedReader().use { JSONObject(it.readText()) }.also { c.disconnect() }
 
