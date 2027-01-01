@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.AssistChip
@@ -150,27 +151,35 @@ fun HomeScreen(state: LedgerState, nav: NavController, repo: com.lenzorium.expen
             ) {
                 Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Available balance", style = MaterialTheme.typography.labelLarge, color = m.onHero.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
+                        val withOthers = state.safeTotals.outstanding > 0
+                        Text(if (withOthers) "Total balance" else "Available balance", style = MaterialTheme.typography.labelLarge, color = m.onHero.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
                         IconButton(onClick = onToggleHide) {
                             Icon(if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hide) "Show amounts" else "Hide amounts", tint = m.onHero.copy(alpha = 0.85f))
                         }
                     }
+                    val headline = state.totalWithOthers
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            (if (state.available < 0 && !hide) "−" else "") + c.code,
+                            (if (headline < 0 && !hide) "−" else "") + c.code,
                             style = MaterialTheme.typography.titleMedium,
                             color = m.onHero.copy(alpha = 0.85f),
                             modifier = Modifier.padding(bottom = 6.dp, end = 8.dp),
                         )
                         Text(
-                            if (hide) "••••••" else Money.number(kotlin.math.abs(state.available), c.decimals),
+                            if (hide) "••••••" else Money.number(kotlin.math.abs(headline), c.decimals),
                             style = MaterialTheme.typography.displaySmall,
                             color = m.onHero,
                             maxLines = 1,
                         )
                     }
-                    if (state.available < 0 && !hide) {
+                    if (headline < 0 && !hide) {
                         Text("Your balance is negative", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFD180))
+                    }
+                    if (state.safeTotals.outstanding > 0 && !hide) {
+                        Text(
+                            "In your accounts ${Money.format(state.available, c)} · With others ${Money.format(state.safeTotals.outstanding, c)}",
+                            style = MaterialTheme.typography.bodySmall, color = m.onHero.copy(alpha = 0.85f),
+                        )
                     }
                     Spacer(Modifier.height(14.dp))
                     // Where the money is: one tile per account (Cash, Bank, ...), two per row
@@ -207,6 +216,33 @@ fun HomeScreen(state: LedgerState, nav: NavController, repo: com.lenzorium.expen
                                 }
                             }
                         }
+                        // Money other people keep for you: one tile per person (up to two), else one summary tile.
+                        val holders = state.holdersWithMoney
+                        val tiles: List<Triple<String, Long, String>> = when {
+                            holders.isEmpty() -> emptyList()
+                            holders.size <= 2 -> holders.map { Triple("With " + it.holder.name.substringBefore(' '), it.remaining, SafeRoutes.person(it.holder.id)) }
+                            else -> listOf(Triple("With ${holders.size} people", state.safeTotals.outstanding, SafeRoutes.HOME))
+                        }
+                        tiles.forEach { (label, amount, route) ->
+                            Row(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(Color(0x33CCA34C))
+                                    .clickable { nav.navigate(route) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Handshake, null, tint = m.onHero.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(label, style = MaterialTheme.typography.labelMedium, color = m.onHero.copy(alpha = 0.8f), maxLines = 1)
+                                    }
+                                    Text(if (hide) "••••" else Money.format(amount, c), style = MaterialTheme.typography.titleSmall, color = m.onHero, maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
                     }
                     if (state.foreignIds.isNotEmpty()) {
                         Text(
@@ -232,24 +268,6 @@ fun HomeScreen(state: LedgerState, nav: NavController, repo: com.lenzorium.expen
                                 Text("After clearing debt", style = MaterialTheme.typography.labelMedium, color = m.onHero.copy(alpha = 0.8f))
                                 Text(shown(state.afterDebt), style = MaterialTheme.typography.titleSmall, color = m.onHero, maxLines = 1)
                             }
-                        }
-                    }
-                    if (state.safeTotals.outstanding > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier
-                                .padding(end = 12.dp)
-                                .fillMaxWidth()
-                                .background(Color.White.copy(alpha = 0.10f), MaterialTheme.shapes.medium)
-                                .clickable { nav.navigate(SafeRoutes.HOME) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("With others (yours to collect)", style = MaterialTheme.typography.labelMedium, color = m.onHero.copy(alpha = 0.8f))
-                                Text(shown(state.safeTotals.outstanding), style = MaterialTheme.typography.titleSmall, color = m.onHero, maxLines = 1)
-                            }
-                            Text("${state.safeTotals.peopleHolding} ${if (state.safeTotals.peopleHolding == 1) "person" else "people"}", style = MaterialTheme.typography.labelMedium, color = m.onHero.copy(alpha = 0.8f))
                         }
                     }
                 }

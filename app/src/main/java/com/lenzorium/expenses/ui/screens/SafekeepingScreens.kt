@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -163,7 +164,7 @@ fun SafekeepingScreen(state: LedgerState, nav: NavController) {
         SafePeriod.QUARTER -> Dates.startOf(LocalDate.now().minusMonths(3))
         SafePeriod.YEAR -> Dates.startOf(LocalDate.now().withDayOfYear(1))
     }
-    val recent = state.txns.filter { it.type.isSafekeeping && it.timestamp >= startMs }
+    val recent = state.txns.filter { SafeMath.isHolderEntry(it) && it.timestamp >= startMs }
         .filter { tx -> query.isBlank() || (tx.personId?.let { state.holderById[it]?.name } ?: "").contains(query.trim(), true) || tx.party.contains(query.trim(), true) }
     val periodGiven = recent.sumOf { if (it.type == TxnType.SAFE_GIVEN) it.amountMinor else 0L }
     val periodBack = recent.sumOf { if (it.type == TxnType.SAFE_RETURNED) it.amountMinor else 0L }
@@ -182,7 +183,7 @@ fun SafekeepingScreen(state: LedgerState, nav: NavController) {
                         Spacer(Modifier.height(14.dp))
                         Row {
                             HeroStat("Total given", Money.format(t.given, c), Modifier.weight(1f))
-                            HeroStat("Recovered", Money.format(t.returned, c), Modifier.weight(1f))
+                            HeroStat(if (t.spent > 0) "Recovered / spent" else "Recovered", Money.format(t.returned + t.spent, c), Modifier.weight(1f))
                         }
                         if (t.given > 0) {
                             Spacer(Modifier.height(12.dp))
@@ -262,7 +263,7 @@ fun SafekeepingScreen(state: LedgerState, nav: NavController) {
                         if (recent.isEmpty()) Text("No entries in this period.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                         recent.take(40).forEachIndexed { i, tx ->
                             if (i > 0) HorizontalDivider()
-                            TxnRow(tx, null, c, onClick = { nav.navigate(Routes.txn(tx.id)) }, showDate = true, account = state.accountName(tx.accountId), person = tx.personId?.let { state.holderById[it]?.name })
+                            TxnRow(tx, tx.categoryId?.let { state.categoryById[it] }, c, onClick = { nav.navigate(Routes.txn(tx.id)) }, showDate = true, account = state.accountLabel(tx), person = tx.personId?.let { state.holderById[it]?.name })
                         }
                     }
                 }
@@ -397,6 +398,7 @@ fun SafePersonScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCon
                         Row(Modifier.fillMaxWidth()) {
                             MiniStat("Total given", Money.format(s.given, c), Modifier.weight(1f))
                             MiniStat("Total returned", Money.format(s.returned, c), Modifier.weight(1f))
+                            if (s.spent > 0) MiniStat("Spent from it", Money.format(s.spent, c), Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -414,20 +416,32 @@ fun SafePersonScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCon
                         running.forEachIndexed { i, (t, bal) ->
                             if (i > 0) HorizontalDivider()
                             Row(Modifier.fillMaxWidth().clickable { nav.navigate(Routes.txn(t.id)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconBadge(if (t.type == TxnType.SAFE_GIVEN) Icons.Rounded.Handshake else Icons.Rounded.AssignmentReturned, if (t.type == TxnType.SAFE_GIVEN) MaterialTheme.colorScheme.tertiary else m.income)
+                                val spentRow = t.type == TxnType.EXPENSE
+                                IconBadge(
+                                    when { spentRow -> Icons.Rounded.ShoppingBag; t.type == TxnType.SAFE_GIVEN -> Icons.Rounded.Handshake; else -> Icons.Rounded.AssignmentReturned },
+                                    when { spentRow -> m.expense; t.type == TxnType.SAFE_GIVEN -> MaterialTheme.colorScheme.tertiary; else -> m.income },
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(if (t.type == TxnType.SAFE_GIVEN) "Given" else "Received back", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        listOfNotNull(Dates.date(t.timestamp), (if (t.type == TxnType.SAFE_GIVEN) "from " else "into ") + (state.accountName(t.accountId) ?: "?"), t.party.ifBlank { null }).joinToString(" · "),
+                                        when {
+                                            spentRow -> "Spent: " + (t.categoryId?.let { state.categoryById[it]?.name } ?: "expense")
+                                            t.type == TxnType.SAFE_GIVEN && t.accountId == null -> "Already with them"
+                                            t.type == TxnType.SAFE_GIVEN -> "Given"
+                                            else -> "Received back"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        listOfNotNull(Dates.date(t.timestamp), when { spentRow -> t.party.ifBlank { null }?.let { "at $it" }; t.accountId == null -> null; t.type == TxnType.SAFE_GIVEN -> "from " + (state.accountName(t.accountId) ?: "?"); else -> "into " + (state.accountName(t.accountId) ?: "?") }, t.party.ifBlank { null }).joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
-                                        (if (t.type == TxnType.SAFE_GIVEN) "" else "+") + Money.format(t.amountMinor, c),
+                                        (when { t.type == TxnType.SAFE_GIVEN -> ""; spentRow -> "−"; else -> "+" }) + Money.format(t.amountMinor, c),
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = if (t.type == TxnType.SAFE_GIVEN) MaterialTheme.colorScheme.onSurface else m.income,
+                                        color = when { t.type == TxnType.SAFE_GIVEN -> MaterialTheme.colorScheme.onSurface; spentRow -> m.expense; else -> m.income },
                                     )
                                     Text("left ${Money.format(bal, c)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -594,6 +608,9 @@ fun SafeFormScreen(state: LedgerState, repo: Repository, type: TxnType, personAr
     var amount by remember { mutableStateOf(original?.let { Money.toInput(it.amountMinor, c.decimals) } ?: "") }
     var timestamp by remember { mutableStateOf(original?.timestamp ?: System.currentTimeMillis()) }
     var accountId by remember { mutableStateOf(original?.accountId ?: state.activeLedgerAccounts.firstOrNull()?.id) }
+    // "Already with them": money the person already holds for you, e.g. when you start using the app.
+    // It doesn't come out of Cash or Bank; it's added to your total as money with them.
+    var alreadyWith by remember { mutableStateOf(if (original != null) original.accountId == null else giving && state.available <= 0) }
     var purpose by remember { mutableStateOf(original?.party ?: "") }
     var due by remember { mutableStateOf(original?.dueEpochDay?.let(LocalDate::ofEpochDay)) }
     var notes by remember { mutableStateOf(original?.notes ?: "") }
@@ -606,8 +623,8 @@ fun SafeFormScreen(state: LedgerState, repo: Repository, type: TxnType, personAr
     var importing by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     val requestId = remember { original?.requestId ?: UUID.randomUUID().toString() }
-    val initial = remember { listOf(personId, amount, timestamp, accountId, purpose, due, notes, receipt, phone).toString() }
-    val dirty = listOf(personId, amount, timestamp, accountId, purpose, due, notes, receipt, phone).toString() != initial || newName.isNotBlank()
+    val initial = remember { listOf(personId, amount, timestamp, accountId, alreadyWith, purpose, due, notes, receipt, phone).toString() }
+    val dirty = listOf(personId, amount, timestamp, accountId, alreadyWith, purpose, due, notes, receipt, phone).toString() != initial || newName.isNotBlank()
     val back = rememberDiscardGuard(dirty && !saving) { nav.popBackStack() }
 
     // Balance for the chosen person, leaving out the entry being edited.
@@ -652,7 +669,7 @@ fun SafeFormScreen(state: LedgerState, repo: Repository, type: TxnType, personAr
             }
             val txn = Txn(
                 id = original?.id ?: 0L, type = type, amountMinor = v, timestamp = timestamp, party = purpose, notes = notes,
-                requestId = requestId, createdAt = original?.createdAt ?: System.currentTimeMillis(), accountId = accountId,
+                requestId = requestId, createdAt = original?.createdAt ?: System.currentTimeMillis(), accountId = if (giving && alreadyWith) null else accountId,
                 personId = pid, dueEpochDay = if (giving) due?.toEpochDay() else null, receiptFile = receipt,
             )
             if (!confirmed) negativeWarning(state, original, txn)?.let { confirmNegative = it; saving = false; if (newPerson) { newPerson = false; personId = pid }; return@launch }
@@ -733,7 +750,28 @@ fun SafeFormScreen(state: LedgerState, repo: Repository, type: TxnType, personAr
             }
 
             FormSection {
-                AccountSelector(state.activeLedgerAccounts, accountId, { accountId = it }, state.accountBalances, c, if (giving) "Paid from" else "Received through")
+                if (giving) {
+                    Text("Where is this money coming from?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(!alreadyWith, { alreadyWith = false }, { Text("From my Cash / Bank") })
+                        FilterChip(alreadyWith, { alreadyWith = true }, { Text("Already with them") })
+                    }
+                }
+                if (giving && alreadyWith) {
+                    Text(
+                        "Your Cash and Bank stay as they are. This amount is added to your total balance and shown as money with ${if (newPerson) newName.ifBlank { "this person" } else personId?.let { state.holderById[it]?.name } ?: "this person"}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    AccountSelector(state.activeLedgerAccounts, accountId, { accountId = it }, state.accountBalances, c, if (giving) "Paid from" else "Received through")
+                    val bal = accountId?.let { state.balanceOf(it) } ?: 0L
+                    if (giving && minor != null && minor > bal) {
+                        Text(
+                            "${state.accountName(accountId) ?: "This account"} only has ${Money.format(bal.coerceAtLeast(0), c)}. If the money is already with them, choose \"Already with them\".",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
             FormSection {
                 DateTimeField(timestamp, { timestamp = it }, minDate = LocalDate.ofEpochDay(state.settings.trackingStartEpochDay), label = if (giving) "Date given" else "Recovery date")
@@ -774,7 +812,8 @@ fun SafeFormScreen(state: LedgerState, repo: Repository, type: TxnType, personAr
 
             ErrorBanner(error)
             Text(
-                if (giving) "This moves money out of the account you choose. It is not an expense: it's recorded as money owed back to you."
+                if (giving && alreadyWith) "Not an expense and not income: it's your money, kept by someone else. It counts in your total balance."
+                else if (giving) "This moves money out of the account you choose into their keeping. It is not an expense: your total balance stays the same."
                 else "This puts the money back into the account you choose. It is not income: it's your own money returning.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

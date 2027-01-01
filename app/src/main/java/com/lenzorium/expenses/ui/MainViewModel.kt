@@ -50,6 +50,10 @@ data class LedgerState(
     val safeSummaries: List<com.lenzorium.expenses.domain.HolderSummary> by lazy { com.lenzorium.expenses.domain.SafeMath.summaries(plans.holders, txns) }
     val safeTotals: com.lenzorium.expenses.domain.SafeTotals by lazy { com.lenzorium.expenses.domain.SafeMath.totals(safeSummaries) }
     val holderById: Map<Long, com.lenzorium.expenses.data.Holder> by lazy { plans.holders.associateBy { it.id } }
+    /** Everything you have: money in your accounts plus money other people keep for you. */
+    val totalWithOthers: Long get() = available + safeTotals.outstanding
+    /** People holding some of your money now, most first. */
+    val holdersWithMoney: List<com.lenzorium.expenses.domain.HolderSummary> get() = safeSummaries.filter { it.remaining > 0 }.sortedByDescending { it.remaining }
 
     val budgetStatuses: List<BudgetStatus> by lazy { budgets.map { PlanMath.status(it, ledgerTxns, thisMonth) } }
     val overallBudget: BudgetStatus? get() = budgetStatuses.firstOrNull { it.budget.categoryId == null }
@@ -92,6 +96,10 @@ data class LedgerState(
     /** "Cash", or "Bank → Cash" for transfers. */
     fun accountLabel(t: Txn): String? =
         if (t.type == com.lenzorium.expenses.data.TxnType.TRANSFER) "${accountName(t.accountId) ?: "?"} → ${accountName(t.toAccountId) ?: "?"}"
+        else if (t.accountId == null && t.personId != null) {
+            val who = holderById[t.personId]?.name ?: "someone"
+            if (t.type == com.lenzorium.expenses.data.TxnType.EXPENSE) "Paid by $who" else "Already with $who"
+        }
         else accountName(t.accountId)
     val debt: Long by lazy { LedgerMath.outstandingDebt(loans, txns) }
     val afterDebt: Long get() = available - debt

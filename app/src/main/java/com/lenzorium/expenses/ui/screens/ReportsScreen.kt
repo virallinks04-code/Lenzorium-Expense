@@ -153,6 +153,7 @@ fun ReportsScreen(state: LedgerState, repo: Repository) {
                         if (report.totals.exchangeNet != 0L) KV("± Currency exchange", Money.formatSigned(report.totals.exchangeNet, c))
                         if (report.totals.safeGiven != 0L) KV("− Given for safekeeping", Money.format(report.totals.safeGiven, c))
                         if (report.totals.safeReturned != 0L) KV("+ Received back", Money.format(report.totals.safeReturned, c))
+                        if (report.totals.paidByOthers != 0L) KV("+ Expenses paid from money with others", Money.format(report.totals.paidByOthers, c))
                         HorizontalDivider(Modifier.padding(vertical = 6.dp))
                         KV("Closing (end of ${com.lenzorium.expenses.ui.components.Dates.short(period.endInclusive)})", Money.format(report.closingBalance, c), bold = true)
                         if (report.safeOutstandingAtEnd != 0L) KV("Plus still with others (yours to collect)", Money.format(report.safeOutstandingAtEnd, c))

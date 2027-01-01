@@ -107,19 +107,25 @@ fun TxnDetailScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCont
                             Field("From", state.accountName(t.accountId) ?: "—")
                             Field("To", state.accountName(t.toAccountId) ?: "—")
                         }
-                        TxnType.EXPENSE, TxnType.LOAN_REPAYMENT, TxnType.SAFE_GIVEN -> Field(if (t.type == TxnType.SAFE_GIVEN) "Given from" else "Paid from", state.accountName(t.accountId) ?: t.paymentMethod?.label ?: "—")
+                        TxnType.EXPENSE, TxnType.LOAN_REPAYMENT, TxnType.SAFE_GIVEN -> when {
+                            t.accountId == null && t.type == TxnType.SAFE_GIVEN -> Field("Given from", "Already with ${t.personId?.let { state.holderById[it]?.name } ?: "them"} (not from your Cash or Bank)")
+                            t.accountId == null && t.personId != null -> Field("Paid by", "${state.holderById[t.personId]?.name ?: "—"}, from the money they keep for you")
+                            else -> Field(if (t.type == TxnType.SAFE_GIVEN) "Given from" else "Paid from", state.accountName(t.accountId) ?: t.paymentMethod?.label ?: "—")
+                        }
                         TxnType.INCOME, TxnType.LOAN_RECEIVED, TxnType.SAFE_RETURNED -> Field("Received into", state.accountName(t.accountId) ?: t.paymentMethod?.label ?: "—")
                         TxnType.LOAN_CHARGE -> Unit
                     }
                     when (t.type) {
                         TxnType.LOAN_CHARGE -> Field("Effect", "Adds to the loan's debt. Available balance is not changed.")
-                        TxnType.SAFE_GIVEN -> Field("Effect", "Leaves your ${state.accountName(t.accountId) ?: "account"} balance (${Money.formatSigned(-t.amountMinor, c)}). Not an expense: it's still your money, recorded as owed back to you.")
+                        TxnType.SAFE_GIVEN -> if (t.accountId == null) Field("Effect", "Your Cash and Bank don't change. Added to your total balance as money kept for you by ${t.personId?.let { state.holderById[it]?.name } ?: "them"}.")
+                            else Field("Effect", "Moves from your ${state.accountName(t.accountId) ?: "account"} (${Money.formatSigned(-t.amountMinor, c)}) into their keeping. Not an expense: your total balance stays the same.")
                         TxnType.SAFE_RETURNED -> Field("Effect", "Back in your ${state.accountName(t.accountId) ?: "account"} balance (${Money.formatSigned(t.amountMinor, c)}). Not income: it's your own money returning.")
                         TxnType.TRANSFER -> LedgerMath.cashDelta(t, state.foreignIds).let { d ->
                             if (d == 0L) Field("Effect", "Moves money between your accounts. Your total balance doesn't change.")
                             else Field("Effect", "Currency exchange: your ${c.code} total changes by ${Money.formatSigned(d, c)}. It isn't income or an expense.")
                         }
-                        else -> if (t.accountId in state.foreignIds) Field("Effect on available balance", "None: this account is in ${state.currencyFor(t).code}, kept separate from your ${c.code} total.")
+                        else -> if (t.type == TxnType.EXPENSE && t.accountId == null && t.personId != null) Field("Effect", "An expense. It comes off the money ${state.holderById[t.personId]?.name ?: "they"} keeps for you, not your Cash or Bank.")
+                            else if (t.accountId in state.foreignIds) Field("Effect on available balance", "None: this account is in ${state.currencyFor(t).code}, kept separate from your ${c.code} total.")
                             else Field("Effect on available balance", Money.formatSigned(LedgerMath.cashDelta(t, state.foreignIds), c))
                     }
                     if (t.notes.isNotBlank()) Field("Notes", t.notes)

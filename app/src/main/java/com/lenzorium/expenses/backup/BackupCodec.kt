@@ -299,7 +299,7 @@ object BackupCodec {
             val audit = arr("audit").each { o -> AuditEntry(o.getLong("id"), o.optLongOrNull("txnId"), o.optLongOrNull("personId"), o.getString("action"), o.optString("details", ""), o.optLong("at", 0L)) }
             val holderIds = holders.map { it.id }.toSet()
             if (holderIds.size != holders.size) throw BackupFormatException("The backup contains duplicate people.")
-            if (finalTxns.any { it.type.isSafekeeping && (it.personId == null || it.personId !in holderIds) })
+            if (finalTxns.any { (it.type.isSafekeeping && it.personId == null) || (it.personId != null && it.personId !in holderIds) })
                 throw BackupFormatException("A safekeeping entry in the backup refers to a missing person.")
             for (h in holders) {
                 if (com.lenzorium.expenses.domain.SafeMath.remaining(finalTxns, h.id) < 0) throw BackupFormatException("The backup shows more received back from ${h.name} than was given.")

@@ -76,6 +76,37 @@ class SafekeepingTest {
         assertNotNull(SafeMath.check(all, back, back.copy(personId = 2), ::fmt))
     }
 
+    /** Fresh install, Cash is 0: "40,000 is with Sana" must not make Cash negative, and the total shows 40,000. */
+    @Test
+    fun moneyAlreadyWithSomeoneCountsInTotalNotCash() {
+        val emptyCash = cash.copy(openingMinor = 0)
+        val txns = listOf(Txn(id = 1, type = TxnType.SAFE_GIVEN, amountMinor = 40_000_00, timestamp = 1000, requestId = "a", createdAt = 0, accountId = null, personId = 1))
+        assertEquals(0L, LedgerMath.accountBalance(emptyCash, txns))
+        assertEquals(0L, LedgerMath.availableBalance(0, txns))
+        assertEquals(40_000_00L, SafeMath.remaining(txns, 1))
+        assertEquals(40_000_00L, LedgerMath.availableBalance(0, txns) + SafeMath.remaining(txns, 1)) // total
+        val p = LedgerMath.periodTotals(txns, 0, Long.MAX_VALUE)
+        assertEquals(0L, p.safeGiven); assertEquals(40_000_00L, p.safeAlreadyWith); assertEquals(0L, p.expenses)
+    }
+
+    /** Spending from the money Sana keeps: an expense, taken off Sana's amount, Cash untouched. */
+    @Test
+    fun spendingFromHeldMoney() {
+        val given = Txn(id = 1, type = TxnType.SAFE_GIVEN, amountMinor = 40_000_00, timestamp = 1000, requestId = "a", createdAt = 0, accountId = null, personId = 1)
+        val spend = Txn(id = 2, type = TxnType.EXPENSE, amountMinor = 5_000_00, categoryId = 3, timestamp = 2000, requestId = "b", createdAt = 0, accountId = null, personId = 1)
+        val txns = listOf(given, spend)
+        assertEquals(35_000_00L, SafeMath.remaining(txns, 1))
+        assertEquals(0L, LedgerMath.availableBalance(0, txns))
+        val p = LedgerMath.periodTotals(txns, 0, Long.MAX_VALUE)
+        assertEquals(5_000_00L, p.expenses); assertEquals(5_000_00L, p.paidByOthers)
+        val s = SafeMath.summaries(listOf(Holder(1, "Sana", createdAt = 0)), txns).single()
+        assertEquals(5_000_00L, s.spent); assertEquals(35_000_00L, s.remaining)
+        // Can't spend more than Sana holds, or get back more than is left after spending.
+        assertNotNull(SafeMath.check(txns, null, spend.copy(id = 3, amountMinor = 35_000_01), ::fmt))
+        assertNull(SafeMath.check(txns, null, spend.copy(id = 3, amountMinor = 35_000_00), ::fmt))
+        assertNotNull(SafeMath.check(txns, null, t(4, TxnType.SAFE_RETURNED, 35_000_01, acc = 1), ::fmt))
+    }
+
     @Test
     fun overdueAndSettled() {
         val today = 20_000L

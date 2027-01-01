@@ -1,5 +1,9 @@
 package com.lenzorium.expenses.ui.screens
 
+import androidx.compose.material3.FilterChip
+
+import androidx.compose.foundation.layout.FlowRow
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -99,6 +103,8 @@ class EntryViewModel(private val repo: Repository, val type: TxnType, private va
     var timestamp by mutableStateOf(System.currentTimeMillis())
     var party by mutableStateOf("")
     var accountId by mutableStateOf<Long?>(null)
+    /** Expense paid out of the money this person keeps for us (instead of from an account). */
+    var personId by mutableStateOf<Long?>(null)
     var notes by mutableStateOf("")
     var tags by mutableStateOf<List<String>>(emptyList())
     /** Possible duplicate awaiting confirmation. */
@@ -118,7 +124,7 @@ class EntryViewModel(private val repo: Repository, val type: TxnType, private va
 
     val isEdit get() = editId != 0L
 
-    private fun snapshot() = listOf(amount, categoryId, timestamp, party, notes, receipt, tags).toString()
+    private fun snapshot() = listOf(amount, categoryId, timestamp, party, notes, receipt, tags, personId).toString()
     private var initial: String? = if (editId == 0L) snapshot() else null
     val dirty: Boolean get() = loaded && !done && initial != null && snapshot() != initial
 
@@ -132,6 +138,7 @@ class EntryViewModel(private val repo: Repository, val type: TxnType, private va
                 timestamp = t.timestamp
                 party = t.party
                 accountId = t.accountId
+                personId = t.personId
                 notes = t.notes
                 tags = t.tagList
                 receipt = t.receiptFile
@@ -186,7 +193,7 @@ class EntryViewModel(private val repo: Repository, val type: TxnType, private va
             minor == null -> { error = if (amount.isBlank()) "Enter an amount." else "Enter a valid amount (up to $d decimal places)."; return }
             minor <= 0 -> { error = "Enter an amount greater than zero."; return }
             categoryId == null -> { error = "Choose a category."; return }
-            accountId == null -> { error = if (type == TxnType.EXPENSE) "Choose where the money came from." else "Choose where the money went."; return }
+            accountId == null && personId == null -> { error = if (type == TxnType.EXPENSE) "Choose where the money came from." else "Choose where the money went."; return }
         }
         val txn = Txn(
             id = original?.id ?: 0L,
@@ -200,7 +207,8 @@ class EntryViewModel(private val repo: Repository, val type: TxnType, private va
             receiptFile = receipt,
             requestId = original?.requestId ?: requestId,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
-            accountId = accountId,
+            accountId = if (personId != null) null else accountId,
+            personId = personId,
             tags = Tags.join(tags),
             recurringId = original?.recurringId,
         )
@@ -314,9 +322,28 @@ fun EntryScreen(repo: Repository, state: LedgerState, type: TxnType, editId: Lon
             FormSection {
                 AccountSelector(
                     state.activeAccounts + listOfNotNull(vm.accountId?.let { id -> state.accountById[id]?.takeIf { it.archived } }),
-                    vm.accountId, { vm.accountId = it }, state.accountBalances, c,
+                    if (vm.personId != null) null else vm.accountId, { vm.accountId = it; vm.personId = null }, state.accountBalances, c,
                     label = if (isExpense) "Paid from" else "Received into",
                 )
+                // Spending from money someone keeps for you: it comes off what they hold, not your Cash or Bank.
+                val holders = state.safeSummaries.filter { it.remaining > 0 || it.holder.id == vm.personId }
+                if (isExpense && holders.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Or paid from money someone keeps for you", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        holders.forEach { h ->
+                            FilterChip(vm.personId == h.holder.id, { vm.personId = if (vm.personId == h.holder.id) null else h.holder.id }, {
+                                Text("${h.holder.name} · ${Money.format(h.remaining, c)}", maxLines = 1)
+                            })
+                        }
+                    }
+                    vm.personId?.let { pid -> state.holderById[pid] }?.let { h ->
+                        Text(
+                            "This is taken from the money ${h.name} keeps for you. Your Cash and Bank don't change.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             FormSection {
                 MerchantField(

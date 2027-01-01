@@ -35,6 +35,10 @@ data class PeriodTotals(
     /** Money given for safekeeping / collected back in the period (neither expense nor income). */
     val safeGiven: Long = 0L,
     val safeReturned: Long = 0L,
+    /** Money recorded as already with someone (it never came out of Cash or Bank). */
+    val safeAlreadyWith: Long = 0L,
+    /** Expenses paid from money someone keeps for us: real spending, but Cash and Bank don't change. */
+    val paidByOthers: Long = 0L,
 )
 
 /**
@@ -62,7 +66,10 @@ object LedgerMath {
             }
         }
         TxnType.LOAN_CHARGE -> 0L
-        else -> if (t.accountId != null && t.accountId in foreign) 0L else when (t.type) {
+        // Money that was already with someone, or spent from the money someone keeps for us, never touches
+        // Cash or Bank. (It changes the amount held by that person instead; see SafeMath.)
+        else -> if (t.accountId == null && (t.type == TxnType.SAFE_GIVEN || t.personId != null)) 0L
+        else if (t.accountId != null && t.accountId in foreign) 0L else when (t.type) {
             TxnType.INCOME, TxnType.LOAN_RECEIVED, TxnType.SAFE_RETURNED -> t.amountMinor
             else -> -t.amountMinor
         }
@@ -179,6 +186,8 @@ object LedgerMath {
         var exchange = 0L
         var safeGiven = 0L
         var safeReturned = 0L
+        var safeAlreadyWith = 0L
+        var paidByOthers = 0L
         var income = 0L
         var expenses = 0L
         var borrowed = 0L
@@ -194,6 +203,7 @@ object LedgerMath {
                 TxnType.EXPENSE -> {
                     expenses += t.amountMinor
                     byCat[t.categoryId] = (byCat[t.categoryId] ?: 0L) + t.amountMinor
+                    if (t.personId != null && t.accountId == null) paidByOthers += t.amountMinor
                 }
                 TxnType.INCOME -> {
                     income += t.amountMinor
@@ -202,11 +212,11 @@ object LedgerMath {
                 TxnType.LOAN_RECEIVED -> borrowed += t.amountMinor
                 TxnType.LOAN_REPAYMENT -> repayments += t.amountMinor
                 TxnType.LOAN_CHARGE -> charges += t.amountMinor
-                TxnType.SAFE_GIVEN -> safeGiven += t.amountMinor
+                TxnType.SAFE_GIVEN -> if (t.accountId != null) safeGiven += t.amountMinor else safeAlreadyWith += t.amountMinor
                 TxnType.SAFE_RETURNED -> safeReturned += t.amountMinor
                 TxnType.TRANSFER -> Unit
             }
         }
-        return PeriodTotals(income, expenses, borrowed, repayments, charges, byCat, incByCat, exchange, safeGiven, safeReturned)
+        return PeriodTotals(income, expenses, borrowed, repayments, charges, byCat, incByCat, exchange, safeGiven, safeReturned, safeAlreadyWith, paidByOthers)
     }
 }

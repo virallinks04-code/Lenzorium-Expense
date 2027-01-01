@@ -68,7 +68,9 @@ object ReportExporter {
         r.accountClosing.forEach { a -> row("Closing balance: ${a.name}" + (a.currency?.let { " (${it.code})" } ?: ""), a.currency?.let { Money.number(a.minor, it.decimals) } ?: n(a.minor)) }
         if (r.totals.exchangeNet != 0L) row("Currency exchange with other-currency accounts", n(r.totals.exchangeNet))
         if (r.totals.safeGiven != 0L || r.totals.safeReturned != 0L || r.safeOutstandingAtEnd != 0L) {
-            row("Given for safekeeping (not expenses)", n(r.totals.safeGiven))
+            row("Given for safekeeping from your accounts (not expenses)", n(r.totals.safeGiven))
+            if (r.totals.safeAlreadyWith != 0L) row("Recorded as already with others (not from your accounts)", n(r.totals.safeAlreadyWith))
+            if (r.totals.paidByOthers != 0L) row("Expenses paid from money with others (Cash/Bank unchanged)", n(r.totals.paidByOthers))
             row("Received back from safekeeping (not income)", n(r.totals.safeReturned))
             row("Still with others at period end (owed to you)", n(r.safeOutstandingAtEnd))
         }
@@ -186,7 +188,9 @@ object ReportExporter {
             if (r.totals.exchangeNet != 0L) line("Includes currency exchange", Money.formatSigned(r.totals.exchangeNet, c), muted)
             if (r.totals.safeGiven != 0L || r.totals.safeReturned != 0L || r.safeOutstandingAtEnd != 0L) {
                 heading("Money with others for safekeeping (not expenses or income)")
-                line("Given in period", f(r.totals.safeGiven))
+                line("Given from your accounts", f(r.totals.safeGiven))
+                if (r.totals.safeAlreadyWith != 0L) line("Recorded as already with others", f(r.totals.safeAlreadyWith))
+                if (r.totals.paidByOthers != 0L) line("Expenses paid from money with others", f(r.totals.paidByOthers))
                 line("Received back in period", f(r.totals.safeReturned))
                 line("Still with others (owed to you)", f(r.safeOutstandingAtEnd), bold)
             }

@@ -67,6 +67,14 @@ class CashGuardTest {
         assertTrue(refused(repo.saveEntry(exp.copy(amountMinor = exp.amountMinor + 1_500_01), null)))
         assertTrue(repo.saveEntry(exp.copy(amountMinor = exp.amountMinor + 1_500_00), null) is SaveResult.Ok)
         assertEquals(0L, cash())
+        // Money already with someone needs no cash at all; spending from it leaves Cash alone.
+        val sana = (repo.saveHolder(Holder(name = "Sana", createdAt = 0)) as SaveResult.Ok).id
+        assertTrue(repo.saveSafe(e(TxnType.SAFE_GIVEN, 40_000_00, cashId, cat = null).copy(accountId = null, personId = sana)) is SaveResult.Ok)
+        assertEquals(0L, cash())
+        assertTrue(repo.saveEntry(e(TxnType.EXPENSE, 5_000_00, cashId).copy(accountId = null, personId = sana), null) is SaveResult.Ok)
+        assertEquals(0L, cash())
+        assertTrue(repo.saveEntry(e(TxnType.EXPENSE, 35_000_01, cashId).copy(accountId = null, personId = sana), null) is SaveResult.Error)
+        assertEquals(35_000_00L, com.lenzorium.expenses.domain.SafeMath.remaining(dao.allTxns(), sana))
         // Lowering Cash's opening balance below what's been spent is refused.
         val acc = dao.account(cashId)!!
         assertTrue(refused(repo.updateAccount(acc.copy(openingMinor = acc.openingMinor - 1))))

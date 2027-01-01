@@ -199,7 +199,12 @@ object ReportBuilder {
             accountNames = accounts.associate { it.id to it.name },
             personNames = holders.associate { it.id to it.name },
             safeOutstandingAtEnd = txns.sumOf { t ->
-                if (t.timestamp >= end) 0L else when (t.type) { TxnType.SAFE_GIVEN -> t.amountMinor; TxnType.SAFE_RETURNED -> -t.amountMinor; else -> 0L }
+                if (t.timestamp >= end) 0L else when (t.type) {
+                    TxnType.SAFE_GIVEN -> t.amountMinor
+                    TxnType.SAFE_RETURNED -> -t.amountMinor
+                    TxnType.EXPENSE -> if (t.personId != null) -t.amountMinor else 0L
+                    else -> 0L
+                }
             },
             foreign = foreign,
             accountCurrency = accounts.filter { it.id in foreign }.associate { it.id to Currencies.find(it.currency!!) },

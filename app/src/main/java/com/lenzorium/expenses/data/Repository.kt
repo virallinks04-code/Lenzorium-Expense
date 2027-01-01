@@ -150,11 +150,21 @@ class Repository(
         if (txn.categoryId == null) return@withContext SaveResult.Error("Choose a category.")
         checkDate(txn.timestamp)?.let { return@withContext SaveResult.Error(it) }
         val original = if (txn.id != 0L) dao.txn(txn.id) else null
-        if (original?.accountId != txn.accountId || original == null) {
+        val paidByPerson = txn.personId != null
+        if (paidByPerson) {
+            if (txn.type != TxnType.EXPENSE) return@withContext SaveResult.Error("Only expenses can be paid by someone holding your money.")
+            if (txn.accountId != null) return@withContext SaveResult.Error("Choose either an account or a person, not both.")
+        } else if (original?.accountId != txn.accountId || original == null) {
             checkAccount(txn.accountId, "an account")?.let { return@withContext SaveResult.Error(it) }
         }
         try {
             val id = cashTx {
+                // Spending from money someone keeps for us can't be more than they hold.
+                if (paidByPerson || original?.personId != null) {
+                    txn.personId?.let { dao.holder(it) ?: throw CashNegativeException("That person no longer exists.") }
+                    val related = (listOfNotNull(txn.personId, original?.personId).distinct().flatMap { dao.txnsForPerson(it) }).distinctBy { it.id }
+                    SafeMath.check(related, original, txn, ::fmt)?.let { throw CashNegativeException(it) }
+                }
                 if (txn.id == 0L) {
                     // A repeated tap re-sends the same requestId: return the record already saved.
                     dao.txnByRequest(txn.requestId)?.id ?: dao.insertTxn(txn)
@@ -313,10 +323,10 @@ class Repository(
     suspend fun restoreTxn(t: Txn) = withContext(Dispatchers.IO) {
         runCatching { cashTx {
             if (dao.txn(t.id) == null) {
-                if (t.type.isSafekeeping) {
+                if (t.type.isSafekeeping || t.personId != null) {
                     val related = t.personId?.let { dao.txnsForPerson(it) } ?: emptyList()
                     if (SafeMath.check(related, null, t, ::fmt) != null) return@cashTx
-                    audit(t.id, t.personId, "RESTORED", describeSafe(t))
+                    if (t.type.isSafekeeping) audit(t.id, t.personId, "RESTORED", describeSafe(t))
                 }
                 dao.insertTxn(t)
             }
@@ -475,7 +485,8 @@ class Repository(
                 throw CashNegativeException(
                     "Not enough money in ${acc.name}. It has ${Money.format(was.coerceAtLeast(0), cur)}, so this would leave it at ${Money.format(after, cur)}, " +
                         "and ${acc.name} can't go below zero. If the money came from another account, choose that one; " +
-                        "if you took cash out of the bank first, record that as a transfer from Bank to ${acc.name}."
+                        "if you took cash out of the bank first, record that as a transfer from Bank to ${acc.name}. " +
+                        "If the money is already with someone for safekeeping, choose \"Already with them\" instead."
                 )
             }
         }
@@ -492,7 +503,8 @@ class Repository(
         val who = t.personId?.let { dao.holder(it)?.name } ?: "?"
         val acc = t.accountId?.let { dao.account(it)?.name } ?: "?"
         val date = java.time.Instant.ofEpochMilli(t.timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
-        return if (t.type == TxnType.SAFE_GIVEN) "Gave ${fmt(t.amountMinor)} to $who from $acc on $date" + (t.party.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+        return if (t.type == TxnType.SAFE_GIVEN && t.accountId == null) "Recorded ${fmt(t.amountMinor)} already with $who on $date" + (t.party.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+        else if (t.type == TxnType.SAFE_GIVEN) "Gave ${fmt(t.amountMinor)} to $who from $acc on $date" + (t.party.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
         else "Received ${fmt(t.amountMinor)} back from $who into $acc on $date"
     }
 
@@ -502,7 +514,7 @@ class Repository(
         val zone = ZoneId.systemDefault()
         fun d(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
         if (d(a.timestamp) != d(b.timestamp)) parts += "date ${d(a.timestamp)} → ${d(b.timestamp)}"
-        if (a.accountId != b.accountId) parts += "account ${a.accountId?.let { dao.account(it)?.name }} → ${b.accountId?.let { dao.account(it)?.name }}"
+        if (a.accountId != b.accountId) parts += "account ${a.accountId?.let { dao.account(it)?.name } ?: "already with them"} → ${b.accountId?.let { dao.account(it)?.name } ?: "already with them"}"
         if (a.personId != b.personId) parts += "person ${a.personId?.let { dao.holder(it)?.name }} → ${b.personId?.let { dao.holder(it)?.name }}"
         if (a.party != b.party) parts += "purpose \"${a.party}\" → \"${b.party}\""
         if (a.dueEpochDay != b.dueEpochDay) parts += "expected return ${a.dueEpochDay?.let(LocalDate::ofEpochDay) ?: "none"} → ${b.dueEpochDay?.let(LocalDate::ofEpochDay) ?: "none"}"
@@ -561,7 +573,8 @@ class Repository(
             cashTx {
                 dao.holder(pid) ?: return@cashTx SaveResult.Error("That person no longer exists.")
                 val old = if (txn.id != 0L) dao.txn(txn.id) ?: return@cashTx SaveResult.Error("This entry no longer exists.") else null
-                if (old == null || old.accountId != txn.accountId)
+                val alreadyWithThem = txn.type == TxnType.SAFE_GIVEN && txn.accountId == null
+                if (!alreadyWithThem && (old == null || old.accountId != txn.accountId))
                     checkAccount(txn.accountId, if (txn.type == TxnType.SAFE_GIVEN) "where the money came from" else "where the money was received", ledgerOnly = true)
                         ?.let { return@cashTx SaveResult.Error(it) }
                 if (txn.type == TxnType.SAFE_GIVEN && txn.dueEpochDay != null) {
