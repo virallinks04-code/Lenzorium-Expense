@@ -89,6 +89,16 @@ class SafekeepingTest {
         assertEquals(0L, p.safeGiven); assertEquals(40_000_00L, p.safeAlreadyWith); assertEquals(0L, p.expenses)
     }
 
+    /** Lists show each entry's own amount, even when it doesn't touch Cash or Bank (bug: showed 0.00). */
+    @Test
+    fun listAmountsAreNeverZero() {
+        fun t(type: TxnType, acc: Long?) = Txn(id = 1, type = type, amountMinor = 5_000_00, timestamp = 1, requestId = "x", createdAt = 0, accountId = acc, personId = 1)
+        assertEquals(-5_000_00L, LedgerMath.signedAmount(t(TxnType.SAFE_GIVEN, null)))
+        assertEquals(-5_000_00L, LedgerMath.signedAmount(t(TxnType.SAFE_GIVEN, 1)))
+        assertEquals(5_000_00L, LedgerMath.signedAmount(t(TxnType.SAFE_RETURNED, 1)))
+        assertEquals(-5_000_00L, LedgerMath.signedAmount(t(TxnType.EXPENSE, null)))
+    }
+
     /** Spending from the money Sana keeps: an expense, taken off Sana's amount, Cash untouched. */
     @Test
     fun spendingFromHeldMoney() {

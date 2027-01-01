@@ -75,6 +75,13 @@ object LedgerMath {
         }
     }
 
+    /** The entry's own amount with its direction (+ money in, − money out), whatever account it uses. */
+    fun signedAmount(t: Txn): Long = when (t.type) {
+        TxnType.INCOME, TxnType.LOAN_RECEIVED, TxnType.SAFE_RETURNED -> t.amountMinor
+        TxnType.LOAN_CHARGE -> 0L
+        else -> -t.amountMinor
+    }
+
     /** Amount that arrives in the destination account of a transfer (differs only across currencies). */
     fun received(t: Txn): Long = t.toAmountMinor ?: t.amountMinor
 

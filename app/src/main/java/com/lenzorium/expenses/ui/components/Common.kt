@@ -175,7 +175,7 @@ fun txnAmountText(t: Txn, c: CurrencyInfo, toCurrency: CurrencyInfo? = null): St
             if (toCurrency != null && toCurrency.code != c.code) "${Money.format(t.amountMinor, c)} → ${Money.format(LedgerMath.received(t), toCurrency)}"
             else Money.format(t.amountMinor, c)
         // The amount's own sign, in the currency of the account it belongs to.
-        else -> Money.formatSigned(LedgerMath.cashDelta(t.copy(accountId = null)), c)
+        else -> Money.formatSigned(LedgerMath.signedAmount(t), c)
     }
 
 // ---------- Building blocks ----------
