@@ -66,7 +66,7 @@ fun ResetDialog(state: LedgerState, repo: Repository, kind: ResetKind, onDone: (
             repo.resetAll()
         } else {
             repo.clearEntries()
-            messenger.show("All entries deleted. Your accounts, categories and settings are kept.")
+            messenger.show("All entries deleted. Your accounts, categories, profile and settings are kept.")
         }
     }
 
@@ -96,9 +96,13 @@ fun ResetDialog(state: LedgerState, repo: Repository, kind: ResetKind, onDone: (
                     )
                     Text("The app will start again from the welcome screen.", style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text("This permanently deletes ${state.txns.size} entries, all loans, receipt photos and money set aside for goals.", style = MaterialTheme.typography.bodyMedium)
+                    Text("This permanently deletes every entry you made:", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Kept: your accounts and their opening balances, categories, budgets, bills, shortcuts, goals, profile and settings.",
+                        "• ${state.txns.size} entries (expenses, income, transfers) and receipt photos\n• All loans and repayments\n• Money with others: people and their history\n• Budgets, bills, savings goals and shortcuts",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Kept: your accounts with their opening balances, categories, profile, PIN and settings. To remove those too, use Reset app.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

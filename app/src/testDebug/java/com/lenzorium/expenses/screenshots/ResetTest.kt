@@ -50,7 +50,8 @@ class ResetTest {
         assertEquals(0, dao.allTxns().size)
         assertEquals(0, dao.allLoans().size)
         assertFalse(repo.receiptFile("r1.jpg").exists())
-        assertEquals(1, dao.allBudgets().size)
+        // Every record the user made is gone too: budgets, bills, goals, people, shortcuts.
+        assertEquals(0, dao.allBudgets().size + dao.allRecurring().size + dao.allGoals().size + dao.allHolders().size + dao.allTemplates().size)
         assertTrue(dao.allCategories().isNotEmpty())
         assertEquals(5_000_00L, dao.account(AppDatabase.CASH_ID)!!.openingMinor)
         assertTrue(repo.settings.current.setupDone)

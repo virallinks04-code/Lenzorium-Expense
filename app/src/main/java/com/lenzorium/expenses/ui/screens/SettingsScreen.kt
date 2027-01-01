@@ -239,7 +239,7 @@ fun SettingsScreen(state: LedgerState, repo: Repository, nav: NavController) {
             item {
                 SectionCard {
                     Column {
-                        SettingRow(Icons.Rounded.DeleteSweep, "Clear all entries", "Start a fresh history. Keeps accounts, categories and settings") { reset = ResetKind.ENTRIES }
+                        SettingRow(Icons.Rounded.DeleteSweep, "Delete all entries", "Every entry, loan, person, budget, bill and goal. Keeps accounts and settings") { reset = ResetKind.ENTRIES }
                         HorizontalDivider()
                         SettingRow(Icons.Rounded.RestartAlt, "Reset app", "Delete everything on this phone and set up again") { reset = ResetKind.EVERYTHING }
                     }

@@ -605,16 +605,14 @@ class Repository(
     // ---------- Starting over ----------
 
     /**
-     * Deletes every entry, loan, receipt photo and goal saving, keeping accounts (with their opening
-     * balances), categories, budgets, bills, shortcuts, goals and all settings. Bills restart from today.
+     * Deletes every record the user made: entries, loans, money with others (people and history), budgets,
+     * bills, savings goals, shortcuts, receipt photos and the change history. Keeps the accounts and their
+     * opening balances, categories, profile, PIN and settings.
      */
     suspend fun clearEntries() = withContext(Dispatchers.IO) {
         db.withTransaction {
-            dao.clearTxns(); dao.clearLoans(); dao.clearGoalEntries(); dao.clearAudit()
-            val today = LocalDate.now().toEpochDay()
-            dao.allRecurring().filter { it.active && it.nextDueEpochDay < today }.forEach { r ->
-                dao.updateRecurring(r.copy(nextDueEpochDay = PlanMath.nextAfter(r, today - 1) ?: r.nextDueEpochDay))
-            }
+            dao.clearTxns(); dao.clearLoans(); dao.clearGoalEntries(); dao.clearGoals(); dao.clearAudit()
+            dao.clearHolders(); dao.clearBudgets(); dao.clearRecurring(); dao.clearTemplates()
         }
         File(context.filesDir, "receipts").deleteRecursively()
     }

@@ -62,16 +62,30 @@ object GoogleDrive {
     }
 
     fun tokenFromResult(context: Context, data: Intent?): String {
-        val r = Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
-        return r.accessToken ?: throw IOException("Sign-in was cancelled.")
+        val r = try {
+            Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+        } catch (e: Exception) {
+            throw IOException(explain(e))
+        }
+        return r.accessToken ?: throw IOException(explain(null))
     }
 
-    private fun friendly(e: Exception): Exception {
-        val msg = e.message ?: ""
-        return if (msg.contains("10:") || msg.contains("DEVELOPER_ERROR")) IOException(
-            "Google sign-in isn't set up for this app yet (the app's Google Cloud project needs an Android OAuth client). See the setup steps."
-        ) else if (msg.contains("7:") || msg.contains("NETWORK")) IOException("No internet connection. Try again when you're online.")
-        else IOException(msg.ifBlank { "Couldn't connect to Google." })
+    private fun friendly(e: Exception): Exception = IOException(explain(e))
+
+    /**
+     * Turns Google's error into a reason the user can act on. Google reports a wrong or missing
+     * Google Cloud setup as code 10, and the person closing its screen as code 16 / 12501.
+     */
+    fun explain(e: Throwable?): String {
+        val code = (e as? com.google.android.gms.common.api.ApiException)?.statusCode
+            ?: Regex("^(\\d+):").find(e?.message ?: "")?.groupValues?.get(1)?.toIntOrNull()
+        return when (code) {
+            10 -> "Google refused this app (code 10: developer error). In Google Cloud › Google Auth Platform › Clients there must be an ANDROID client with package name com.lenzorium.expenses and SHA-1 88:A7:EA:2A:4F:E1:5F:1F:B4:CF:35:6C:DE:FE:F1:B2:D6:0B:EA:30, in the same project where the Google Drive API is enabled. Changes can take 5–30 minutes to work."
+            7 -> "No internet connection. Try again when you're online."
+            16, 12501, null -> "Google sign-in didn't finish. If Google showed \"Access blocked\" or \"has not completed the Google verification process\", open Google Cloud › Google Auth Platform › Audience and either press Publish app or add your Gmail under Test users. If it closed by itself, check the Android client's package name and SHA-1 (see Profile › setup help)."
+            8 -> "Google had a temporary problem (code 8). Try again in a minute."
+            else -> "Google sign-in failed (code $code). ${e?.message ?: ""}".trim()
+        }
     }
 
     // ---------------- HTTP helpers ----------------

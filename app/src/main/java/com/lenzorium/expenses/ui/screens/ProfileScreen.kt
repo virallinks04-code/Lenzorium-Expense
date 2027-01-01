@@ -97,7 +97,11 @@ fun rememberGoogleAuth(onToken: suspend (String) -> Unit, onError: (String) -> U
                     .onSuccess { onToken(it) }
                     .onFailure { onError(it.message ?: "Sign-in failed.") }
             }
-        } else onError("Sign-in was cancelled.")
+        } else {
+            // Google sends its reason along even when the screen closes without success.
+            val reason = runCatching { GoogleDrive.tokenFromResult(ctx, res.data) }.exceptionOrNull()
+            onError(reason?.message ?: GoogleDrive.explain(null))
+        }
     }
     return {
         scope.launch {
@@ -138,6 +142,8 @@ fun ProfileScreen(state: LedgerState, repo: Repository, nav: NavController) {
     var setPassword by remember { mutableStateOf(false) }
     var offerRestore by remember { mutableStateOf<List<DriveFile>?>(null) }
     var pendingAction by remember { mutableStateOf<String?>(null) }
+    var reset by remember { mutableStateOf<ResetKind?>(null) }
+    reset?.let { k -> ResetDialog(state, repo, k) { reset = null } }
 
     val auth = rememberGoogleAuth(
         onToken = { token ->
@@ -274,6 +280,10 @@ fun ProfileScreen(state: LedgerState, repo: Repository, nav: NavController) {
                         ProfileRow(Icons.Rounded.Lock, "App lock", if (s.lockEnabled) "PIN" + (if (s.biometricEnabled) " and fingerprint / face" else "") + " is on" else "Off. Turn on in More › Security") { nav.navigate(com.lenzorium.expenses.ui.Routes.SETTINGS) }
                         HorizontalDivider()
                         ProfileRow(Icons.Rounded.Shield, "Where your data is", if (s.googleEmail != null) "On this phone, and backed up to your own Google Drive" else "Only on this phone (plus your own backup files)") { }
+                        HorizontalDivider()
+                        ProfileRow(Icons.Rounded.DeleteForever, "Delete all my entries", "Every entry, loan, person, budget, bill and goal. Keeps accounts and settings", destructive = true) { reset = ResetKind.ENTRIES }
+                        HorizontalDivider()
+                        ProfileRow(Icons.Rounded.DeleteForever, "Reset app", "Delete everything on this phone, including profile and PIN, and start again", destructive = true) { reset = ResetKind.EVERYTHING }
                         if (s.googleEmail != null) {
                             HorizontalDivider()
                             ProfileRow(Icons.Rounded.DeleteForever, "Delete my Google Drive backups", "Removes every backup this app saved to your Drive", destructive = true) { confirmDeleteCloud = true }
