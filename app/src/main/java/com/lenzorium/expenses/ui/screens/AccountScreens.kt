@@ -265,7 +265,6 @@ fun AccountsScreen(state: LedgerState, repo: Repository, nav: NavController) {
     val (active, archived) = state.accounts.partition { !it.archived }
     ScreenScaffold(
         "Accounts", nav,
-        floatingActionButton = { FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Rounded.Add, "Add account") } },
     ) { padding ->
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -280,7 +279,7 @@ fun AccountsScreen(state: LedgerState, repo: Repository, nav: NavController) {
             items(active, key = { it.id }) { a -> AccountRow(a, state, onClick = { nav.navigate(Routes.account(a.id)) }) }
             item {
                 androidx.compose.material3.Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add account (bank, Easypaisa, JazzCash…)")
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add account")
                 }
             }
             item {
