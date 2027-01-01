@@ -1,8 +1,8 @@
 # Privacy Policy — Lenzorium Expenses
 
-_Last updated: 4 November 2026_
+_Last updated: 1 January 2027_
 
-Lenzorium Expenses is a personal expense, income and loan tracker for Android. This policy explains what the app does with your information.
+Lenzorium Expenses is a personal expense, income and loan tracker for Android, published by Lenzorium Technologies (Jhelum, Pakistan). This policy explains what the app does with your information.
 
 ## Summary
 
@@ -20,7 +20,8 @@ You can stop at any time: **Profile › Sign out** stops backups and removes the
 
 ## Information the app stores
 
-- The transactions, income, loans, repayments, categories and notes you enter
+- The accounts (cash, bank, mobile wallets), transactions, income, transfers, loans, repayments, categories and notes you enter
+- The names, phone numbers and amounts you record under "Money with others"
 - Receipt photos you choose to attach
 - Budgets, bills and regular income, savings goals, shortcuts and tags you create
 - Your settings (currency, theme, and an encrypted hash of your PIN if you set one)
@@ -45,7 +46,7 @@ Backup files and PDF/CSV reports are created only when you tap the corresponding
 
 ## Receipt reading
 
-"Read amount from receipt" uses Google ML Kit text recognition with the model built into the app. The photo is processed on your phone and is never uploaded. The app does not have internet access, so ML Kit's usage logging is switched off in the app.
+"Read amount from receipt" uses Google ML Kit text recognition with the model built into the app. The photo is processed on your phone and is never uploaded, and ML Kit's usage logging is switched off in the app.
 
 ## Data sharing
 
@@ -65,4 +66,6 @@ If this policy changes, the updated version will be published here and in the ap
 
 ## Contact
 
-Questions about this policy can be sent to the developer email shown on the app's Google Play listing.
+Questions about this policy: **lenzoriumtechnologies@gmail.com**
+
+Lenzorium Technologies, Jhelum, Pakistan.
