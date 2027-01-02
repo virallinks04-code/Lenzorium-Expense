@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lenzorium.expenses.ReceiptParserTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-02T00:20:28.438Z" hostname="runnervmtxfie" time="0.022">
+  <properties/>
+  <testcase name="supermarketReceipt" classname="com.lenzorium.expenses.ReceiptParserTest" time="0.015"/>
+  <testcase name="ukReceiptAndSubtotalIgnored" classname="com.lenzorium.expenses.ReceiptParserTest" time="0.0"/>
+  <testcase name="noTotalFallsBackToLargestAmount" classname="com.lenzorium.expenses.ReceiptParserTest" time="0.002"/>
+  <testcase name="totalOnNextLineAndNamedMonth" classname="com.lenzorium.expenses.ReceiptParserTest" time="0.001"/>
+  <testcase name="futureOrImpossibleDatesIgnored" classname="com.lenzorium.expenses.ReceiptParserTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

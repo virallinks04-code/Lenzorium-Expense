@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lenzorium.expenses.BackupCryptoTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-02T00:20:27.352Z" hostname="runnervmtxfie" time="0.94">
+  <properties/>
+  <testcase name="wrongPasswordTamperingAndTruncationAreRejected" classname="com.lenzorium.expenses.BackupCryptoTest" time="0.491"/>
+  <testcase name="smallAndMultiChunkFilesRoundTrip" classname="com.lenzorium.expenses.BackupCryptoTest" time="0.448"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

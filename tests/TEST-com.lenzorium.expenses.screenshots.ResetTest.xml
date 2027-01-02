@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lenzorium.expenses.screenshots.ResetTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-02T00:20:36.776Z" hostname="runnervmtxfie" time="0.225">
+  <properties/>
+  <testcase name="clearEntriesKeepsSetup" classname="com.lenzorium.expenses.screenshots.ResetTest" time="0.129"/>
+  <testcase name="resetAllStartsFromScratch" classname="com.lenzorium.expenses.screenshots.ResetTest" time="0.095"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

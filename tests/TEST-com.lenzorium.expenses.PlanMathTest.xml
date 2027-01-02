@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.lenzorium.expenses.PlanMathTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2027-01-02T00:20:28.405Z" hostname="runnervmtxfie" time="0.031">
+  <properties/>
+  <testcase name="backdatedOrRecategorisedEntryMovesBetweenBudgets" classname="com.lenzorium.expenses.PlanMathTest" time="0.006"/>
+  <testcase name="goalsNeverChangeBalances" classname="com.lenzorium.expenses.PlanMathTest" time="0.001"/>
+  <testcase name="rolloverCarriesLastMonthOnce" classname="com.lenzorium.expenses.PlanMathTest" time="0.001"/>
+  <testcase name="budgetLevelsAt80And100Percent" classname="com.lenzorium.expenses.PlanMathTest" time="0.001"/>
+  <testcase name="backupVersion3RoundTrip" classname="com.lenzorium.expenses.PlanMathTest" time="0.002"/>
+  <testcase name="upcomingAndCashOutlook" classname="com.lenzorium.expenses.PlanMathTest" time="0.008"/>
+  <testcase name="duplicateDetection" classname="com.lenzorium.expenses.PlanMathTest" time="0.0"/>
+  <testcase name="scheduleStepsAndEndDate" classname="com.lenzorium.expenses.PlanMathTest" time="0.0"/>
+  <testcase name="budgetCountsOnlyExpenses" classname="com.lenzorium.expenses.PlanMathTest" time="0.0"/>
+  <testcase name="monthlyOn31stStaysAtMonthEnd" classname="com.lenzorium.expenses.PlanMathTest" time="0.0"/>
+  <testcase name="merchantsTagsAndSuggestions" classname="com.lenzorium.expenses.PlanMathTest" time="0.01"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
