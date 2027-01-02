@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
@@ -97,6 +98,9 @@ class TransferViewModel(private val repo: Repository, private val editId: Long) 
     var received by mutableStateOf("")
     var fromId by mutableStateOf<Long?>(null)
     var toId by mutableStateOf<Long?>(null)
+    /** Give to someone to keep (To = person), or take money back from them (From = person). New moves only. */
+    var toPersonId by mutableStateOf<Long?>(null)
+    var fromPersonId by mutableStateOf<Long?>(null)
     var timestamp by mutableStateOf(System.currentTimeMillis())
     var notes by mutableStateOf("")
     var loaded by mutableStateOf(editId == 0L)
@@ -108,7 +112,7 @@ class TransferViewModel(private val repo: Repository, private val editId: Long) 
     private val requestId = UUID.randomUUID().toString()
     val isEdit get() = editId != 0L
 
-    private fun snapshot() = listOf(amount, received, timestamp, notes).toString()
+    private fun snapshot() = listOf(amount, received, timestamp, notes, toPersonId, fromPersonId).toString()
     private var initial: String? = if (editId == 0L) snapshot() else null
     val dirty: Boolean get() = loaded && !done && initial != null && snapshot() != initial
 
@@ -126,11 +130,15 @@ class TransferViewModel(private val repo: Repository, private val editId: Long) 
         }
     }
 
-    fun swap() { val f = fromId; fromId = toId; toId = f }
+    fun swap() {
+        val f = fromId; fromId = toId; toId = f
+        val fp = fromPersonId; fromPersonId = toPersonId; toPersonId = fp
+    }
 
     fun save(state: LedgerState, confirmed: Boolean) {
         if (saving || done) return
         error = null
+        if (toPersonId != null || fromPersonId != null) { saveWithPerson(state); return }
         val fromCur = state.currencyOf(fromId)
         val toCur = state.currencyOf(toId)
         val cross = fromCur.code != toCur.code
@@ -167,6 +175,38 @@ class TransferViewModel(private val repo: Repository, private val editId: Long) 
             saving = false
         }
     }
+
+    /** Account → person is money given to keep; person → account is money received back. Neither is income or an expense. */
+    private fun saveWithPerson(state: LedgerState) {
+        val c = state.currency
+        val minor = Money.parse(amount, c.decimals)
+        val giving = toPersonId != null
+        val person = toPersonId ?: fromPersonId
+        val account = if (giving) fromId else toId
+        when {
+            minor == null -> { error = if (amount.isBlank()) "Enter an amount." else "Enter a valid amount."; return }
+            minor <= 0 -> { error = "Enter an amount greater than zero."; return }
+            toPersonId != null && fromPersonId != null -> { error = "Choose an account on one side. To move money between two people, record it on each person's page."; return }
+            account == null -> { error = if (giving) "Choose the account the money comes from." else "Choose the account the money goes into."; return }
+            !giving && minor > (state.safeSummaries.firstOrNull { it.holder.id == person }?.remaining ?: 0L) -> {
+                error = "That's more than is with ${state.holderById[person]?.name ?: "them"}. At most ${Money.format(state.safeSummaries.firstOrNull { it.holder.id == person }?.remaining?.coerceAtLeast(0) ?: 0L, c)} can be taken back."; return
+            }
+        }
+        val txn = Txn(
+            type = if (giving) TxnType.SAFE_GIVEN else TxnType.SAFE_RETURNED,
+            amountMinor = minor!!, timestamp = timestamp, notes = notes.trim(),
+            requestId = requestId, createdAt = System.currentTimeMillis(),
+            accountId = account, personId = person,
+        )
+        saving = true
+        viewModelScope.launch {
+            when (val r = repo.saveSafe(txn)) {
+                is SaveResult.Ok -> done = true
+                is SaveResult.Error -> error = r.message
+            }
+            saving = false
+        }
+    }
 }
 
 @Composable
@@ -189,23 +229,33 @@ fun TransferScreen(repo: Repository, state: LedgerState, editId: Long, presetFro
     LaunchedEffect(vm.done) {
         if (vm.done) {
             view.confirmHaptic()
-            messenger.show(if (vm.isEdit) "Transfer updated" else "Moved ${Money.parse(vm.amount, c.decimals)?.let { Money.format(it, c) } ?: ""} to ${state.accountName(vm.toId) ?: ""}")
+            val amt = Money.parse(vm.amount, c.decimals)?.let { Money.format(it, c) } ?: ""
+            messenger.show(when {
+                vm.isEdit -> "Transfer updated"
+                vm.toPersonId != null -> "Gave $amt to ${state.holderById[vm.toPersonId]?.name ?: ""} to keep"
+                vm.fromPersonId != null -> "Received $amt back from ${state.holderById[vm.fromPersonId]?.name ?: ""}"
+                else -> "Moved $amt to ${state.accountName(vm.toId) ?: ""}"
+            })
             nav.popBackStack()
         }
     }
     val back = rememberDiscardGuard(vm.dirty) { nav.popBackStack() }
     val pickable = state.activeAccounts + state.accounts.filter { it.archived && (it.id == vm.fromId || it.id == vm.toId) }
+    val people = if (vm.isEdit) emptyList() else state.safeSummaries
+    val canMove = state.activeAccounts.size >= 2 || (state.activeAccounts.isNotEmpty() && people.isNotEmpty())
+    var addAccount by remember { mutableStateOf(false) }
+    if (addAccount) AccountEditDialog(state, repo, null) { addAccount = false }
 
     ScreenScaffold(
         if (vm.isEdit) "Edit Transfer" else "Transfer", nav, onBack = back,
         bottomBar = {
-            if (vm.loaded && state.activeAccounts.size >= 2) FormSaveBar(if (vm.isEdit) "Save changes" else "Save transfer", vm.saving) { vm.save(state, false) }
+            if (vm.loaded && canMove) FormSaveBar(if (vm.isEdit) "Save changes" else "Save transfer", vm.saving) { vm.save(state, false) }
         },
     ) { padding ->
         if (!vm.loaded) { CircularProgressIndicator(Modifier.padding(padding).padding(24.dp)); return@ScreenScaffold }
-        if (state.activeAccounts.size < 2) {
+        if (!canMove) {
             Column(Modifier.padding(padding)) {
-                EmptyState(Icons.Rounded.SwapHoriz, "Add another account first", "Transfers move money between two of your accounts, for example from Bank to Cash.") {
+                EmptyState(Icons.Rounded.SwapHoriz, "Add another account first", "Move money between two of your accounts (for example Bank to JazzCash), or give money to someone to keep.") {
                     OutlinedButton(onClick = { nav.navigate(Routes.ACCOUNTS) }) { Text("Manage accounts") }
                 }
             }
@@ -217,11 +267,29 @@ fun TransferScreen(repo: Repository, state: LedgerState, editId: Long, presetFro
         ) {
             HeroAmountInput(vm.amount, { vm.amount = it }, c, MaterialTheme.colorScheme.primary, label = if (cross) "Amount sent" else "Amount to move", modifier = Modifier.padding(vertical = 12.dp))
             FormSection {
-                AccountSelector(pickable, vm.fromId, { id -> if (id == vm.toId) vm.swap() else vm.fromId = id }, state.accountBalances, c, label = "From")
+                AccountSelector(
+                    pickable, if (vm.fromPersonId != null) null else vm.fromId,
+                    { id -> vm.fromPersonId = null; if (id == vm.toId && vm.toPersonId == null) vm.swap() else vm.fromId = id },
+                    state.accountBalances, c, label = "From", onAdd = if (vm.isEdit) null else ({ addAccount = true }),
+                )
+                val holding = people.filter { it.remaining > 0 }
+                if (holding.isNotEmpty()) PersonChips(
+                    "Or take back from someone keeping your money", holding, vm.fromPersonId, c,
+                ) { id -> vm.fromPersonId = id; if (id != null) vm.toPersonId = null }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     FilledTonalIconButton(onClick = { vm.swap() }) { Icon(Icons.Rounded.SwapVert, "Swap accounts") }
                 }
-                AccountSelector(pickable, vm.toId, { id -> if (id == vm.fromId) vm.swap() else vm.toId = id }, state.accountBalances, c, label = "To")
+                AccountSelector(
+                    pickable, if (vm.toPersonId != null) null else vm.toId,
+                    { id -> vm.toPersonId = null; if (id == vm.fromId && vm.fromPersonId == null) vm.swap() else vm.toId = id },
+                    state.accountBalances, c, label = "To", onAdd = if (vm.isEdit) null else ({ addAccount = true }),
+                )
+                if (people.isNotEmpty()) PersonChips(
+                    "Or give to someone to keep for you", people, vm.toPersonId, c,
+                ) { id -> vm.toPersonId = id; if (id != null) vm.fromPersonId = null }
+                else if (!vm.isEdit) TextButton(onClick = { nav.navigate("safe/give?person=0&id=0") }) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Give money to someone to keep")
+                }
             }
             if (cross) {
                 FormSection {
@@ -243,7 +311,12 @@ fun TransferScreen(repo: Repository, state: LedgerState, editId: Long, presetFro
                 TextInput(vm.notes, { vm.notes = it }, "Notes", singleLine = false, placeholder = "e.g. ATM withdrawal")
             }
             Text(
-                if (cross) "Currency exchanges aren't income or expenses." else "A transfer only moves money between your own accounts. Your total balance, income and expenses don't change.",
+                when {
+                    vm.toPersonId != null -> "Your ${state.accountName(vm.fromId) ?: "account"} goes down and the money is shown as kept by ${state.holderById[vm.toPersonId]?.name ?: "them"}. It still counts in your total. Not an expense."
+                    vm.fromPersonId != null -> "The money comes back into your ${state.accountName(vm.toId) ?: "account"} from ${state.holderById[vm.fromPersonId]?.name ?: "them"}. Not income: it's your own money."
+                    cross -> "Currency exchanges aren't income or expenses."
+                    else -> "A transfer only moves money between your own accounts. Your total balance, income and expenses don't change."
+                },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ErrorBanner(vm.error)
@@ -520,4 +593,24 @@ fun AccountDetailScreen(state: LedgerState, repo: Repository, accountId: Long, n
         }
     }
     if (editing) AccountEditDialog(state, repo, a) { editing = false }
+}
+
+
+/** Chips for people who keep money for you, with what each holds. Tapping the selected one clears it. */
+@Composable
+private fun PersonChips(label: String, people: List<com.lenzorium.expenses.domain.HolderSummary>, selected: Long?, c: com.lenzorium.expenses.domain.CurrencyInfo, onSelect: (Long?) -> Unit) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            people.forEach { h ->
+                FilterChip(
+                    selected = selected == h.holder.id,
+                    onClick = { onSelect(if (selected == h.holder.id) null else h.holder.id) },
+                    label = { Text("${h.holder.name} · ${Money.format(h.remaining.coerceAtLeast(0), c)}", maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Rounded.Handshake, null, Modifier.size(18.dp)) },
+                )
+            }
+        }
+    }
 }

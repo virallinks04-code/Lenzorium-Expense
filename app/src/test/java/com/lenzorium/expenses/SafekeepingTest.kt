@@ -89,6 +89,26 @@ class SafekeepingTest {
         assertEquals(0L, p.safeGiven); assertEquals(40_000_00L, p.safeAlreadyWith); assertEquals(0L, p.expenses)
     }
 
+    /** Income received by Sana for us: it is income, it adds to what she holds and to the total, and Cash is untouched. */
+    @Test
+    fun incomeReceivedBySomeoneAddsToWhatTheyHold() {
+        val emptyCash = cash.copy(openingMinor = 0)
+        val txns = listOf(
+            Txn(id = 1, type = TxnType.SAFE_GIVEN, amountMinor = 40_000_00, timestamp = 1000, requestId = "a", createdAt = 0, accountId = null, personId = 1),
+            Txn(id = 2, type = TxnType.INCOME, amountMinor = 10_000_00, timestamp = 2000, requestId = "b", createdAt = 0, accountId = null, personId = 1, categoryId = 1),
+        )
+        assertEquals(0L, LedgerMath.accountBalance(emptyCash, txns))
+        assertEquals(50_000_00L, SafeMath.remaining(txns, 1))
+        assertEquals(10_000_00L, SafeMath.receivedForUs(txns, 1))
+        val p = LedgerMath.periodTotals(txns, 0, Long.MAX_VALUE)
+        assertEquals(10_000_00L, p.income)
+        val s = SafeMath.summaries(listOf(Holder(id = 1, name = "Sana", createdAt = 0)), txns).single()
+        assertEquals(50_000_00L, s.remaining); assertEquals(10_000_00L, s.receivedForUs)
+        // Deleting that income isn't allowed once more than the rest has been spent from her.
+        val spent = txns + Txn(id = 3, type = TxnType.EXPENSE, amountMinor = 45_000_00, timestamp = 3000, requestId = "c", createdAt = 0, accountId = null, personId = 1, categoryId = 2)
+        assertEquals(true, SafeMath.check(spent, spent[1], null) { it.toString() } != null)
+    }
+
     /** Lists show each entry's own amount, even when it doesn't touch Cash or Bank (bug: showed 0.00). */
     @Test
     fun listAmountsAreNeverZero() {

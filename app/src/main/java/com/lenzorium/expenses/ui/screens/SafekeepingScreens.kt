@@ -399,6 +399,7 @@ fun SafePersonScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCon
                             MiniStat("Total given", Money.format(s.given, c), Modifier.weight(1f))
                             MiniStat("Total returned", Money.format(s.returned, c), Modifier.weight(1f))
                             if (s.spent > 0) MiniStat("Spent from it", Money.format(s.spent, c), Modifier.weight(1f))
+                            if (s.receivedForUs > 0) MiniStat("Received for you", Money.format(s.receivedForUs, c), Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -417,8 +418,9 @@ fun SafePersonScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCon
                             if (i > 0) HorizontalDivider()
                             Row(Modifier.fillMaxWidth().clickable { nav.navigate(Routes.txn(t.id)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val spentRow = t.type == TxnType.EXPENSE
+                                val incomeRow = t.type == TxnType.INCOME
                                 IconBadge(
-                                    when { spentRow -> Icons.Rounded.ShoppingBag; t.type == TxnType.SAFE_GIVEN -> Icons.Rounded.Handshake; else -> Icons.Rounded.AssignmentReturned },
+                                    when { spentRow -> Icons.Rounded.ShoppingBag; incomeRow -> Icons.Rounded.AssignmentReturned; t.type == TxnType.SAFE_GIVEN -> Icons.Rounded.Handshake; else -> Icons.Rounded.AssignmentReturned },
                                     when { spentRow -> m.expense; t.type == TxnType.SAFE_GIVEN -> MaterialTheme.colorScheme.tertiary; else -> m.income },
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -426,6 +428,7 @@ fun SafePersonScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCon
                                     Text(
                                         when {
                                             spentRow -> "Spent: " + (t.categoryId?.let { state.categoryById[it]?.name } ?: "expense")
+                                            incomeRow -> "Received for you: " + (t.categoryId?.let { state.categoryById[it]?.name } ?: "income")
                                             t.type == TxnType.SAFE_GIVEN && t.accountId == null -> "Already with them"
                                             t.type == TxnType.SAFE_GIVEN -> "Given"
                                             else -> "Received back"

@@ -9,6 +9,8 @@ data class HolderSummary(
     val holder: Holder,
     val given: Long,
     val returned: Long,
+    /** Part of [given] that was income received by them for us. */
+    val receivedForUs: Long = 0L,
     /** Spent on our behalf out of the money they keep (recorded as expenses "paid by" them). */
     val spent: Long = 0L,
     val entries: List<Txn>,
@@ -29,7 +31,10 @@ data class SafeTotals(val given: Long, val returned: Long, val peopleHolding: In
 
 /** Money given for safekeeping: pure Kotlin rules, unit-tested. */
 object SafeMath {
-    fun given(txns: List<Txn>, personId: Long): Long = txns.sumOf { if (it.type == TxnType.SAFE_GIVEN && it.personId == personId) it.amountMinor else 0L }
+    /** Everything placed with this person for us: money given to keep, plus income they received on our behalf. */
+    fun given(txns: List<Txn>, personId: Long): Long = txns.sumOf { if (it.personId == personId && (it.type == TxnType.SAFE_GIVEN || it.type == TxnType.INCOME)) it.amountMinor else 0L }
+    /** Income that went straight to this person for us (e.g. salary paid to Sana). */
+    fun receivedForUs(txns: List<Txn>, personId: Long): Long = txns.sumOf { if (it.type == TxnType.INCOME && it.personId == personId) it.amountMinor else 0L }
     fun returned(txns: List<Txn>, personId: Long): Long = txns.sumOf { if (it.type == TxnType.SAFE_RETURNED && it.personId == personId) it.amountMinor else 0L }
     /** Expenses paid out of the money this person keeps for us. */
     fun spent(txns: List<Txn>, personId: Long): Long = txns.sumOf { if (it.type == TxnType.EXPENSE && it.personId == personId) it.amountMinor else 0L }
@@ -38,17 +43,17 @@ object SafeMath {
     fun remaining(txns: List<Txn>, personId: Long): Long = given(txns, personId) - used(txns, personId)
 
     /** Entries that belong to someone's safekeeping history. */
-    fun isHolderEntry(t: Txn): Boolean = t.personId != null && (t.type.isSafekeeping || t.type == TxnType.EXPENSE)
+    fun isHolderEntry(t: Txn): Boolean = t.personId != null && (t.type.isSafekeeping || t.type == TxnType.EXPENSE || t.type == TxnType.INCOME)
 
     fun summaries(holders: List<Holder>, txns: List<Txn>): List<HolderSummary> {
         val byPerson = txns.filter(::isHolderEntry).groupBy { it.personId!! }
         return holders.map { h ->
             val list = (byPerson[h.id] ?: emptyList()).sortedWith(compareByDescending<Txn> { it.timestamp }.thenByDescending { it.id })
-            val g = list.sumOf { if (it.type == TxnType.SAFE_GIVEN) it.amountMinor else 0L }
+            val g = list.sumOf { if (it.type == TxnType.SAFE_GIVEN || it.type == TxnType.INCOME) it.amountMinor else 0L }
             val r = list.sumOf { if (it.type == TxnType.SAFE_RETURNED) it.amountMinor else 0L }
             val sp = list.sumOf { if (it.type == TxnType.EXPENSE) it.amountMinor else 0L }
             val expected = if (g > r + sp) list.filter { it.type == TxnType.SAFE_GIVEN }.mapNotNull { it.dueEpochDay }.minOrNull() else null
-            HolderSummary(h, g, r, sp, list, expected, list.maxOfOrNull { it.timestamp } ?: h.createdAt)
+            HolderSummary(h, g, r, list.sumOf { if (it.type == TxnType.INCOME) it.amountMinor else 0L }, sp, list, expected, list.maxOfOrNull { it.timestamp } ?: h.createdAt)
         }
     }
 

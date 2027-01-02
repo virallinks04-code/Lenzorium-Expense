@@ -203,6 +203,7 @@ object ReportBuilder {
                     TxnType.SAFE_GIVEN -> t.amountMinor
                     TxnType.SAFE_RETURNED -> -t.amountMinor
                     TxnType.EXPENSE -> if (t.personId != null) -t.amountMinor else 0L
+                    TxnType.INCOME -> if (t.personId != null) t.amountMinor else 0L
                     else -> 0L
                 }
             },

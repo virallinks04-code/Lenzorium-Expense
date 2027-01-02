@@ -152,7 +152,6 @@ class Repository(
         val original = if (txn.id != 0L) dao.txn(txn.id) else null
         val paidByPerson = txn.personId != null
         if (paidByPerson) {
-            if (txn.type != TxnType.EXPENSE) return@withContext SaveResult.Error("Only expenses can be paid by someone holding your money.")
             if (txn.accountId != null) return@withContext SaveResult.Error("Choose either an account or a person, not both.")
         } else if (original?.accountId != txn.accountId || original == null) {
             checkAccount(txn.accountId, "an account")?.let { return@withContext SaveResult.Error(it) }

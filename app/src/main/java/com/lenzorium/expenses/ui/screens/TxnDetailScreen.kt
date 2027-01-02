@@ -112,7 +112,9 @@ fun TxnDetailScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCont
                             t.accountId == null && t.personId != null -> Field("Paid by", "${state.holderById[t.personId]?.name ?: "—"}, from the money they keep for you")
                             else -> Field(if (t.type == TxnType.SAFE_GIVEN) "Given from" else "Paid from", state.accountName(t.accountId) ?: t.paymentMethod?.label ?: "—")
                         }
-                        TxnType.INCOME, TxnType.LOAN_RECEIVED, TxnType.SAFE_RETURNED -> Field("Received into", state.accountName(t.accountId) ?: t.paymentMethod?.label ?: "—")
+                        TxnType.INCOME, TxnType.LOAN_RECEIVED, TxnType.SAFE_RETURNED ->
+                            if (t.type == TxnType.INCOME && t.accountId == null && t.personId != null) Field("Received by", "${state.holderById[t.personId]?.name ?: "—"}, who keeps it for you")
+                            else Field("Received into", state.accountName(t.accountId) ?: t.paymentMethod?.label ?: "—")
                         TxnType.LOAN_CHARGE -> Unit
                     }
                     when (t.type) {
@@ -124,7 +126,8 @@ fun TxnDetailScreen(state: LedgerState, repo: Repository, id: Long, nav: NavCont
                             if (d == 0L) Field("Effect", "Moves money between your accounts. Your total balance doesn't change.")
                             else Field("Effect", "Currency exchange: your ${c.code} total changes by ${Money.formatSigned(d, c)}. It isn't income or an expense.")
                         }
-                        else -> if (t.type == TxnType.EXPENSE && t.accountId == null && t.personId != null) Field("Effect", "An expense. It comes off the money ${state.holderById[t.personId]?.name ?: "they"} keeps for you, not your Cash or Bank.")
+                        else -> if (t.type == TxnType.INCOME && t.accountId == null && t.personId != null) Field("Effect", "Income. It's added to the money ${state.holderById[t.personId]?.name ?: "they"} keeps for you and to your total balance. Your Cash and Bank don't change.")
+                            else if (t.type == TxnType.EXPENSE && t.accountId == null && t.personId != null) Field("Effect", "An expense. It comes off the money ${state.holderById[t.personId]?.name ?: "they"} keeps for you, not your Cash or Bank.")
                             else if (t.accountId in state.foreignIds) Field("Effect on available balance", "None: this account is in ${state.currencyFor(t).code}, kept separate from your ${c.code} total.")
                             else Field("Effect on available balance", Money.formatSigned(LedgerMath.cashDelta(t, state.foreignIds), c))
                     }

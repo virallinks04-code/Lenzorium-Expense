@@ -195,6 +195,7 @@ object LedgerMath {
         var safeReturned = 0L
         var safeAlreadyWith = 0L
         var paidByOthers = 0L
+        var receivedByOthers = 0L
         var income = 0L
         var expenses = 0L
         var borrowed = 0L
@@ -214,6 +215,7 @@ object LedgerMath {
                 }
                 TxnType.INCOME -> {
                     income += t.amountMinor
+                    if (t.personId != null && t.accountId == null) receivedByOthers += t.amountMinor
                     incByCat[t.categoryId] = (incByCat[t.categoryId] ?: 0L) + t.amountMinor
                 }
                 TxnType.LOAN_RECEIVED -> borrowed += t.amountMinor

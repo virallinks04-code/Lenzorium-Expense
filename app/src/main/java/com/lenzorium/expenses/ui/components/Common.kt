@@ -3,6 +3,7 @@ package com.lenzorium.expenses.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -383,6 +384,8 @@ fun AccountSelector(
     label: String,
     modifier: Modifier = Modifier,
     excludeId: Long? = null,
+    /** When set, an "Add account" chip is shown at the end (bank, Easypaisa, JazzCash…). */
+    onAdd: (() -> Unit)? = null,
 ) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -411,6 +414,20 @@ fun AccountSelector(
                             color = if ((balances[a.id] ?: 0L) < 0) LocalMoneyColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            if (onAdd != null) {
+                Row(
+                    Modifier
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                        .clickable { onAdd() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .heightIn(min = 38.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add account", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

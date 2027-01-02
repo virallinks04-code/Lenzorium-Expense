@@ -246,6 +246,8 @@ fun EntryScreen(repo: Repository, state: LedgerState, type: TxnType, editId: Lon
     val kind = if (isExpense) CategoryKind.EXPENSE else CategoryKind.INCOME
     val cats = state.categories.filter { it.kind == kind }
     var addCat by remember { mutableStateOf(false) }
+    var addAccount by remember { mutableStateOf(false) }
+    if (addAccount) AccountEditDialog(state, repo, null) { addAccount = false }
     var importing by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var guess by remember { mutableStateOf<ReceiptGuess?>(null) }
@@ -324,12 +326,14 @@ fun EntryScreen(repo: Repository, state: LedgerState, type: TxnType, editId: Lon
                     state.activeAccounts + listOfNotNull(vm.accountId?.let { id -> state.accountById[id]?.takeIf { it.archived } }),
                     if (vm.personId != null) null else vm.accountId, { vm.accountId = it; vm.personId = null }, state.accountBalances, c,
                     label = if (isExpense) "Paid from" else "Received into",
+                    onAdd = { addAccount = true },
                 )
-                // Spending from money someone keeps for you: it comes off what they hold, not your Cash or Bank.
-                val holders = state.safeSummaries.filter { it.remaining > 0 || it.holder.id == vm.personId }
-                if (isExpense && holders.isNotEmpty()) {
+                // Spending from money someone keeps for you comes off what they hold; income received by them adds to it.
+                // Either way your Cash and Bank don't change.
+                val holders = if (isExpense) state.safeSummaries.filter { it.remaining > 0 || it.holder.id == vm.personId } else state.safeSummaries
+                if (holders.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Or paid from money someone keeps for you", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (isExpense) "Or paid from money someone keeps for you" else "Or received by someone who keeps money for you", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         holders.forEach { h ->
                             FilterChip(vm.personId == h.holder.id, { vm.personId = if (vm.personId == h.holder.id) null else h.holder.id }, {
@@ -339,7 +343,8 @@ fun EntryScreen(repo: Repository, state: LedgerState, type: TxnType, editId: Lon
                     }
                     vm.personId?.let { pid -> state.holderById[pid] }?.let { h ->
                         Text(
-                            "This is taken from the money ${h.name} keeps for you. Your Cash and Bank don't change.",
+                            if (isExpense) "This is taken from the money ${h.name} keeps for you. Your Cash and Bank don't change."
+                            else "${h.name} received this for you. It's added to the money ${h.name} keeps for you and to your total. Your Cash and Bank don't change.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

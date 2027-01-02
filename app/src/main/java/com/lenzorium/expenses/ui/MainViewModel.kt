@@ -98,7 +98,11 @@ data class LedgerState(
         if (t.type == com.lenzorium.expenses.data.TxnType.TRANSFER) "${accountName(t.accountId) ?: "?"} → ${accountName(t.toAccountId) ?: "?"}"
         else if (t.accountId == null && t.personId != null) {
             val who = holderById[t.personId]?.name ?: "someone"
-            if (t.type == com.lenzorium.expenses.data.TxnType.EXPENSE) "Paid by $who" else "Already with $who"
+            when (t.type) {
+                com.lenzorium.expenses.data.TxnType.EXPENSE -> "Paid by $who"
+                com.lenzorium.expenses.data.TxnType.INCOME -> "Received by $who"
+                else -> "Already with $who"
+            }
         }
         else accountName(t.accountId)
     val debt: Long by lazy { LedgerMath.outstandingDebt(loans, txns) }
